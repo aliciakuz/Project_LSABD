@@ -1,0 +1,351 @@
+---
+title: "Examen janvier 2024"
+author: "Alicia KUZ 83482100"
+date: "2024-01-22"
+output:
+  pdf_document: default
+  html_document: default
+---
+# Packages chargés 
+```{r packages, message=FALSE}
+library(tidyverse) 
+library(SummarizedExperiment) 
+library(rWSBIM1322)
+library(ggplot2)
+library(dplyr)
+library(patchwork)
+library(Biostrings)
+library("BSgenome.Dmelanogaster.UCSC.dm2") 
+library(limma)
+library(factoextra) 
+library(pRolocdata) 
+library(class) 
+library(bioDist) 
+library(Vennerable) 
+library(UpSetR)
+library(QFeatures)
+```
+
+# Data 
+```{r data, message=FALSE}
+se <- readRDS("~/Desktop/WSBIM1322/Data /se202401.rds")
+```
+
+# Question 1 
+### On vous demande dans un premier temps d’indiquer le nombre de protéines, d’échantillons, de groupes et de nombre d’échantillons par groupes repris dans se202401. (1 point)
+```{r dim, message=FALSE}
+dim(assay(se))
+length(rowData(se)$sequence)
+table(colData(se)$group)
+```
+Dans ce jeu de données, il y a 1001 protéines, 54 échantillons et 3 groupes A, B et CRTL contenant respectivement 12, 13 et 14 échantillons. 
+
+
+# Question 2 
+### Visualisez les données et, si nécessaire, normalisez et/ou log-transformez les. Motivez vos choix. (1 point)
+```{r vis, message=FALSE}
+boxplot(assay(se))
+```
+Lorsqu'on fait un boxplot, on se rend compte que les données sont très rapprochées de 0 et atteignent des valeurs exponentielles. Les données ne sont pas bien réparties. Il faut donc logTransformer. Après la transformation logarithmique, on observe bien que les données sont mieux réparties. On normalise également le jeu de données afin de minimiser la variabilité expérimentale tout en gardant la variabilité biologique. 
+```{r vis2, message=FALSE}
+sett <- scaleTransform(logTransform(se))
+boxplot(assay(sett))
+```
+On obtient ainsi un boxplot du jeu de données normalisé et logTransformé. 
+
+
+# Question 3 
+### Visualisez tous les échantillons à l’aide d’une PCA et interprétez la figure. (2 points)
+```{r pca, message=FALSE}
+pca_se <-prcomp(t(assay(sett)))
+fviz_screeplot(pca_se)
+fviz_pca_ind(pca_se) 
+```
+La PCA sert à visualiser le design expérimental et l’ensemble de la variabilité du jeu de données.
+
+En faisant une analyse en PCA, on remarque que la première composante principale PC1 exprime près de 21,1% de la variabilité totale du jeu de données. PC2, qui est orthogonale à PC1 maximise le reste de cette variabilité. 
+Grâce au second graphique, on voit que la PC1 exprime la variabilité inter-groupes (A, B et CTRL) et la PC2 exprime la variabilité intra-groupe (les échantillons entre eux au sein d'un même groupe). 
+
+
+# Question 4 
+### Effectuez une analyse différentielle entre le 1er groupe et le groupe contrôle (dénoté CTRL), utilisé comme référence. Affichez et expliquez votre code pour toutes les étapes. 
+
+### Question 4.1 : Calculez des p-valeurs en implémentant (et affichant) une fonction qui effectue un test t. Faites en sorte d’identifier l’appartenance des échantillons aux groupes d’intérêt à l’aide de code R, sans les encoder manuellement. (1 point)
+```{r pvaleur, message=FALSE}
+groupA <- which(colData(sett)$group == "A") 
+CTRL <- which(colData(sett)$group == "CTRL")
+ttest <- function(x,
+                  ref = groupA,
+                  condition = CTRL) { 
+  t.test(x[ref], x[condition])$p.value
+  }
+pv <- apply(assay(sett), 1, ttest)
+```
+On crée une fonction qui réalise la statistique de test et nous donne les pvaleurs. Ensuite on applique cette fonction sur toutes les lignes de la matrice quantitative du jeu de données. 
+
+### Question 4.2 : Visualisez ces p-valeurs à l’aide d’une histogramme et interprétez la figure. (1 point)
+```{r hist, message=FALSE}
+hist(pv)
+```
+Les plus petites pvaleurs < 0,1 sont très enrichies. 
+Il vaudrait mieux ajuster ces pvaleurs pour avoir un résultat plus fidèle en appliquant la méthode Benjamini et Hochberg. 
+```{r histadj, message=FALSE}
+adjp <- p.adjust(pv, method = "BH")
+hist(adjp)
+```
+
+### Question 4.3 : Implémentez et affichez une fonction qui calcule le log2 fold-change entre les différentes conditions. Faites en sorte d’identifier l’appartenance des échantillons aux différents groupes à l’aide de code R, sans les encoder manuellement. (1 point)
+```{r log2fc, message=FALSE}
+
+getlfc <- function(x,
+                   ref = CTRL,
+                   condition = groupA, groupB){
+  mean(x[condition])-mean(x[ref])
+}
+
+lfc <- apply(assay(sett), 1, getlfc) 
+
+hist(lfc)
+```
+
+### Question 4.4 : Visualisez les résultats sur un volcano plot et interprétez la figure. Veillez à bien utiliser des p-valeurs ajustées (en applicant la procédure d’ajustement de Benjamini et Hochberg) sur votre volcano plot. Identifiez sur votre figures les protéines différentiellement exprimées comme celles ayant une p-valeur ajustée < 0.05 et une valeur absolue de log2 fold-change > 1. (2 points)
+
+```{r volcano, message=FALSE}
+plot(lfc, -log10(adjp)) %>% 
+  abline(v = c(-1, 1), col = "red") %>% 
+  abline(h = -log10(0.05), col = "green")
+
+```
+Avec un Volcano plot, on observe les l'ampleur du changement (grâce à l'axe des x) et la signification statistique (grâce à l'axe des y). 
+Les valeurs en haut à gauche et en haut à droite sont les plus significatives ; celles en haut à gauche étant les plus différenciées (car lfc négatif) et celles en haut à droite les plus régulées (car lfc positif). Ce sont les valeurs les plus importantes biologiquement car elles divergent fortement (elles présentent de grands changements biologiques et elles sont statistiquement importantes). 
+
+### Question 4.5 : Visualisez les protéines significativement up-régulées et down-régulées à l’aide d’un heatmap reprenant les échantillons de tous les groupes (pas seulement ceux utilisés dans votre t-test). Interprétez la figure. (1 point)
+```{r heatmap, message=FALSE}
+updown <- tibble(prot =rownames(sett), 
+                  pv =pv, 
+                  lfc = lfc, 
+                  adjp = adjp) |> 
+  filter(adjp < 0.05, 
+         abs(lfc) > 1)
+
+assay(sett)[which(rownames(assay(sett)) %in% updown$prot),] %>% 
+  heatmap()
+
+```
+Le heatmap nous donne des clustering hiérarchiques aux lignes et aux colonnes.  
+Au plus la couleur est foncé, au plus l'expression initiale est élevée par rapport à la moyenne et vice-versa. 
+Grâce aux couleurs du heatmap, on peut voir quels sont les plus grands clusters hiérarchiques ainsi que les séquences (sur la droite) qui leur appartiennent. 
+
+
+### Question 4.6 : Si vous deviez choisir 4 protéines pour faire des tests fonctionnels de validation en laboratoire, lesquelles choisiriez-vous? Affichez les noms des celles-ci et motivez votre choix. (2 points)
+```{r 4prot, message=FALSE}
+up <- tibble(prot = rownames(assay(sett)), 
+              pv = pv,
+              lfc = lfc,
+              adjp = adjp) |>  
+   filter(adjp < 0.05, lfc > 1) |> 
+   arrange(desc(lfc)) |> 
+   head(4)
+
+up$prot
+
+```
+Ces 4 protéines UP ont la différence positive la plus significative avec le contrôle.On les utilisera en laboratoire pour faire des tests de validation.
+
+
+# Question 5 
+### Parmi les échantillons de votre jeu de données, certains n’ont pas d’annotation. Il vous est demandé d’inférer le groupe de ceux-ci en appliquant l’algorithme de classification vu en cours et en utilisant un paramètre k = 3. Faites en sorte de bien expliquer ce que vous faites et d’afficher les résultats, expliquez brièvement l’algorithme utilisé et visualisez vos résultats à l’aide d’une PCA. (4 points)
+```{r knn, message=FALSE}
+unlabelled <- is.na(colData(sett)$group)
+X_U <- t(assay(sett))[unlabelled,]
+
+X_L <- t(assay(sett))[!unlabelled,]
+
+Y_L <- colData(sett)$group[!unlabelled]
+
+knn3 <- knn(X_L, X_U, Y_L, k = 3)
+table(knn3)
+
+colData(sett)$knn <- colData(sett)$group 
+colData(sett)$knn[unlabelled] <- as.character(knn3)
+
+fviz_pca_ind(pca_se, geom = "point", habillage = colData(sett)$knn,
+                   title = "after knn")
+```
+Avec le knn, on cherche à inférer un groupe. 
+Pour la classification, on cherche à assigner un groupe pour des données manquantes (NA = unlabelled = X_U). On va donc se baser sur des données (les expressions) qui ont un groupe ( = labelled = !unlabelled = X_L et Y_L) pour créer un nouveau groupe aux données qui n'en n'ont pas. Pour ce faire, l'algorithme va mesurer une distance entre la moyenne du groupe et le point pour établir une appartenance à un des 3 groupes. 
+
+
+# Question 6
+### Parmi les annotations des variables de l’objet SummarizedExperiment, vous trouverez les séquences des protéines. Calculez, pour chaque protéine, le pourcentage d’acides aminés ayant une charge latérale chargée positivement. Vous pouvez rechercher les acides aminés en question sur internet. (2 points)
+```{r amino, message=FALSE}
+head(rowData(sett)$sequence)
+head(letterFrequency(rowData(sett)$sequence, letters = c("H", "K", "R"), 
+                as.prob = TRUE))
+```
+Les acides aminés chargés positivement sont H, K, R. Voici les fréquences pour les 6 premières protéines. 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+# Session Information 
+```{r session, message=FALSE}
+sessionInfo()
+
+```
+
