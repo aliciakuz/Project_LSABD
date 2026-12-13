@@ -8,25 +8,7 @@ date: "2026-11-26"
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-## R Markdown
 
-This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
-
-When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
-
-```{r cars}
-summary(cars)
-```
-
-## Including Plots
-
-You can also embed plots, for example:
-
-```{r pressure, echo=FALSE}
-plot(pressure)
-```
-
-Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
 
 Research question: "Does the expression genes in major depressive disorder significantly differs from control looking at the anterior cingulate cortex while adjusting for age?"
 
@@ -37,27 +19,27 @@ Hypotheses:
   
 ```{r}
 library(tidyverse)
-count_data <- read_csv("C:/Users/louis/Downloads/GSE80655_counts.csv")
-metadata <- read_csv("C:/Users/louis/Downloads/GSE80655_metadata.csv")
+counts
+metadata
 ```
 discover data:
 ```{r}
 
 # Look at the dimensions
 dim(metadata)
-dim(count_data)
+dim(counts)
 
 # Look at the first rows
 head(metadata)
-head(count_data)
+head(counts)
 
 # Look at the column names
 colnames(metadata)
-colnames(count_data)
+colnames(counts)
 
 # Look at the structure
 str(metadata)
-str(count_data)
+str(counts)
 
 # Summerise of data
 summary(metadata)
@@ -139,19 +121,19 @@ boxplot(
 controls for the count data:
 ```{r}
 # Look at the dimensions 
-dim(count_data)
+dim(counts)
 
 # Look at a few values
-head(count_data[, 1:6])
+head(counts[, 1:6])
 
 # Look at the structure
-str(count_data)
+str(counts)
 
 # Control if there are negative values
-sum(as.matrix(count_data[, -1]) < 0, na.rm = TRUE)
+sum(as.matrix(counts[, -1]) < 0, na.rm = TRUE)
 
 # Control missing values
-sum(is.na(count_data))
+sum(is.na(counts))
 ```
 
 
@@ -159,18 +141,18 @@ sum(is.na(count_data))
 Process to delete missing values:
 ```{r}
 # A copy of count_data
-counts <- as.data.frame(count_data)
+count <- as.data.frame(counts)
 
 # gene_id as row name
-rownames(counts) <- counts$gene_id
+rownames(count) <- count$gene_id
 
 # delete gene_id column
-counts$gene_id <- NULL
+count$gene_id <- NULL
 
 # Only select samples in metadata_AnCg 
 sample_ids <- metadata_AnCg$description
 
-counts_AnCg <- as.matrix(counts[, sample_ids, drop = FALSE])
+counts_AnCg <- as.matrix(count[, sample_ids, drop = FALSE])
 ```
 
 ```{r}
@@ -231,7 +213,7 @@ dds <- DESeqDataSetFromMatrix(
 
 # Normalisatie en differentiële expressieanalyse
 dds <- DESeq(dds)
-
+DE_results <- results(dds)
 # Genormaliseerde counts ophalen
 normalized_counts <- counts(dds, normalized = TRUE)
 
